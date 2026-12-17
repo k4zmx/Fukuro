@@ -1,12 +1,11 @@
 // App shell: liquid side bar, page switching, quick capture, running-timer pill.
-const VIEWS = [
+const ALL_VIEWS = [
   {k:'overview', name:'Overview', icon:'<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>'},
   {k:'calendar', name:'Calendar', icon:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4"/>'},
-  {k:'classes',  name:'Classes',  icon:'<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11.2v4.6c1.6 1.5 3.5 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.6M21.5 9v5"/>'},
-  {k:'todos',    name:'To-dos',   icon:'<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="m8 12.2 2.8 2.8L16 9.5"/>'},
-  {k:'notes',    name:'Notes',    icon:'<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5M9 12.5h6M9 16h4"/>'},
+  {k:'study',    name:'Study',    icon:'<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11.2v4.6c1.6 1.5 3.5 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.6M21.5 9v5"/>'},
+  {k:'classes',  name:'Attendance', icon:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4M9 15l2 2 4-4"/>'},
+  {k:'notebook', name:'Notebook', icon:'<path d="M5.5 5a2 2 0 0 1 2-2H19v14.5H7.5a2 2 0 0 0-2 2z"/><path d="M5.5 19.5a2 2 0 0 0 2 2H19v-4M9.5 7.5h5.5"/>'},
   {k:'chat',     name:'Chat',     icon:'<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4.5 3.5v-3.5h0a2 2 0 0 1-1-1.7z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/>'},
-  {k:'boards',   name:'Boards',   icon:'<rect x="3" y="4" width="8.5" height="7" rx="1.8"/><rect x="12.5" y="13" width="8.5" height="7" rx="1.8"/><path d="M7.25 11v4.5h5.25"/>'},
   {k:'habits',   name:'Habits',   icon:'<path d="M12 3c.8 3.2 5 5.3 5 10a5 5 0 0 1-10 0c0-2.4 1.3-3.9 2.4-5 .3 1.9 1.1 2.9 2.4 3.4C11.4 9.2 11 6 12 3z"/>'},
   {k:'timers',   name:'Timers',   icon:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v3.5l2.5 1.5M9.5 2.5h5"/>'},
   {k:'clocks',   name:'Clocks',   icon:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.5 5.2 3.5 8.5s-1.1 6.2-3.5 8.5M12 3.5C9.6 5.8 8.5 8.7 8.5 12s1.1 6.2 3.5 8.5"/>'},
@@ -14,17 +13,31 @@ const VIEWS = [
   {k:'snippets', name:'Snippets', icon:'<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/>'},
   {k:'videos',   name:'Videos',   icon:'<rect x="2.5" y="5" width="19" height="14" rx="3.5"/><path d="M10 9.2v5.6l4.8-2.8z"/>'},
   {k:'music',    name:'Music',    icon:'<path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'},
-  {k:'budget',   name:'Budget',   icon:'<path d="M4 7.5a2.5 2.5 0 0 1 2.5-2.5H17v3"/><rect x="4" y="7.5" width="16.5" height="12" rx="2.5"/><path d="M16 13.5h1.5"/>'},
+  {k:'chess',    name:'Chess',    icon:'<path d="M8 20.5h8M8.5 17.5h7l-1-5.5 2-2.2-2.6-3.3h-4.3L7 9.8 9 12z"/><path d="M12 3v3.5M10.3 4.7h3.4"/>'},
+  {k:'health',   name:'Health',   icon:'<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>'},
+  {k:'budget',   name:'Money',    icon:'<path d="M4 7.5a2.5 2.5 0 0 1 2.5-2.5H17v3"/><rect x="4" y="7.5" width="16.5" height="12" rx="2.5"/><path d="M16 13.5h1.5"/>'},
 ];
+// Notebook groups three pages; each keeps its own view and the bar shows them as one
+const NB_TABS = [{k:'notes',    name:'Notes',    icon:'<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5M9 12.5h6M9 16h4"/>'},
+  {k:'todos',    name:'To-dos',   icon:'<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="m8 12.2 2.8 2.8L16 9.5"/>'},
+  {k:'boards',   name:'Boards',   icon:'<rect x="3" y="4" width="8.5" height="7" rx="1.8"/><rect x="12.5" y="13" width="8.5" height="7" rx="1.8"/><path d="M7.25 11v4.5h5.25"/>'}];
+const NB_OF = k => NB_TABS.some(t => t.k === k);
+let VIEWS = ALL_VIEWS.filter(v => !pageOff(v.k));
+function syncPages(){ VIEWS = ALL_VIEWS.filter(v => !pageOff(v.k)); live.ready = false; renderRail(); }
 // pages reached from the bottom of the bar, not listed with the others
 const FOOT_VIEWS = [{k:'settings', name:'Settings'}];
-const isView = k => VIEWS.some(v => v.k === k) || FOOT_VIEWS.some(v => v.k === k);
+const isView = k => VIEWS.some(v => v.k === k) || FOOT_VIEWS.some(v => v.k === k) || (NB_OF(k) && !pageOff('notebook'));
 const MODS = {};   // each module registers {render(), tick?()} here
 const svg = (path, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
 const DESK = !!window.deskApp;
 const desk = window.deskApp || {progress(){}, flash(){}};
 
 window.VIEW = CFG.startPage === 'last' && isView(store.get('view')) ? store.get('view') : isView(CFG.startPage) ? CFG.startPage : 'overview';
+
+function renderNbTabs(){
+  document.querySelectorAll('.nb-tabs').forEach(n => { n.innerHTML = `<div class="vseg">${NB_TABS.map(t => `<button data-nav="${t.k}" class="${t.k === window.VIEW ? 'on' : ''}">${svg(t.icon, 15)}${t.name}</button>`).join('')}</div>`; });
+}
+renderNbTabs();
 
 /* ---------- liquid bar ----------
    The bar's right edge is drawn as a path: a smooth bulge (a gaussian) follows the active page
@@ -50,7 +63,7 @@ function renderRail(){
 }
 
 const btnY = b => { const r = b.getBoundingClientRect(), p = $('rail').getBoundingClientRect(); return r.top - p.top + r.height / 2; };
-const activeBtn = () => $('rail')?.querySelector(`.ri[data-nav="${window.VIEW}"]`);
+const activeBtn = () => $('rail')?.querySelector(`.ri[data-nav="${NB_OF(window.VIEW) ? 'notebook' : window.VIEW}"]`);
 
 function syncRail(){
   const dark = document.documentElement.dataset.mode === 'dark';
@@ -94,7 +107,9 @@ function drawBar(){
 }
 
 function go(view){
+  if (view === 'notebook') view = store.get('nbTab', 'notes');
   if (!isView(view)) return;
+  if (NB_OF(view)) { store.set('nbTab', view); document.querySelectorAll('.nb-tabs button').forEach(b => b.classList.toggle('on', b.dataset.nav === view)); }
   if (window.VIEW === 'calendar' && view !== 'calendar' && typeof closePop === 'function') closePop();
   if (view === 'overview' && window.VIEW !== 'overview' && typeof OV !== 'undefined') OV.fresh = true;   // replay the entrance
   window.VIEW = view; store.set('view', view);
@@ -110,6 +125,7 @@ $('rail').addEventListener('click', e => {
   if (e.target.closest('[data-rail=search]')) return openSearch();
   if (e.target.closest('[data-rail=mode]')) setMode(document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark');
 });
+document.addEventListener('click', e => { const t = e.target.closest('.nb-tabs [data-nav]'); if (t) go(t.dataset.nav); });
 function setMode(m){
   state.mode = m; save('mode'); applyMode(); syncRail();
   if (window.VIEW === 'calendar') render(); else MODS[window.VIEW]?.render();
@@ -142,14 +158,14 @@ async function captureText(text){
   const nt = text.match(/^note\s*:?\s+([\s\S]+)$/i);
   if (nt) { await MODS.notes.capture(nt[1]); return {text:'Note saved in Inbox'}; }
   const m = parseMoney(text);
-  if (m && !aiDated(text)) {
+  if (m && !pageOff('budget') && !aiDated(text)) {
     MODS.budget.add(m);
     const e = BG.data.entries[BG.data.entries.length - 1];
     capUndo = () => { BG.data.entries = BG.data.entries.filter(x => x !== e); saveBudget(); refreshMoney(); };
     return {text:`${m.kind === 'out' ? 'Spent' : m.kind === 'in' ? 'Earned' : 'Saved'} ${money(m.amt)}${m.note ? ' · ' + m.note : ''}`, undo:true};
   }
   const sn = text.match(/^snip\s+(.+?)\s*::\s*(.+)$/i);
-  if (sn) { MODS.snippets.add({title:sn[1], code:sn[2]}); return {text:'Snippet saved'}; }
+  if (sn && !pageOff('snippets')) { MODS.snippets.add({title:sn[1], code:sn[2]}); return {text:'Snippet saved'}; }
   const smart = await aiCapture(text);
   if (smart) return smart;
   const t = text.replace(/^(todo|to-do)\s*:?\s*/i, '');

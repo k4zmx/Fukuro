@@ -7,6 +7,7 @@ function select(el){
 }
 
 function openPop(ev, anchor){
+  if (ev.gym) { HL.tab = 'train'; return go('health'); }
   popEv = ev;
   const date = addDays(cur, ev.d), isUni = ev.kind === 'uni', isJob = ev.kind === 'job', isP = ev.kind === 'perso';
   const when = `${DAYS[ev.d]} ${date.getDate()} ${MONTHS[date.getMonth()]}` + (ev.allDay ? ` · ${ev.label}` : `, ${fmt(ev.s)} – ${fmt(ev.e)}`);

@@ -8,7 +8,8 @@ const SI = {
   board:svg('<rect x="3" y="4" width="8.5" height="7" rx="1.8"/><rect x="12.5" y="13" width="8.5" height="7" rx="1.8"/>', 15), proj:svg('<circle cx="6.5" cy="5.5" r="2.2"/><circle cx="6.5" cy="18.5" r="2.2"/><path d="M6.5 7.7v8.6"/>', 15),
   money:svg('<rect x="4" y="7.5" width="16.5" height="12" rx="2.5"/><path d="M16 13.5h1.5"/>', 15), habit:svg('<path d="M12 3c.8 3.2 5 5.3 5 10a5 5 0 0 1-10 0c0-2.4 1.3-3.9 2.4-5 .3 1.9 1.1 2.9 2.4 3.4C11.4 9.2 11 6 12 3z"/>', 15),
 };
-const KIND_LABEL = {cmd:'Actions', page:'Pages', note:'Notes', todo:'To-dos', exam:'Exams & deadlines', event:'Calendar', snip:'Snippets', video:'Videos', board:'Boards', proj:'Projects', money:'Budget', habit:'Habits'};
+SI.study = svg('<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11.2v4.6c1.6 1.5 3.5 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.6"/>', 15);
+const KIND_LABEL = {cmd:'Actions', page:'Pages', study:'Study', note:'Notes', todo:'To-dos', exam:'Exams & deadlines', event:'Calendar', snip:'Snippets', video:'Videos', board:'Boards', proj:'Projects', money:'Budget', habit:'Habits'};
 
 // title matches beat body matches; word starts beat the middle of a word; letters in order still count a little
 function score(q, title, body = ''){
@@ -49,7 +50,7 @@ function collect(q){
   const out = [], add = (kind, icon, title, sub, s, run) => { if (s > 0) out.push({kind, icon, title, sub, s, run}); };
   if (q.startsWith('>')) { const c = q.slice(1).trim(); return commands(q).map(x => ({...x, s:score(c, x.title)})).filter(x => x.s > 0); }
   commands(q).forEach(x => add('cmd', x.icon, x.title, '', q ? score(q, x.title) * 0.9 : (/^(New note|Add a to-do|New event|Open today)/.test(x.title) ? 1 : 0), x.run));
-  [...VIEWS, ...FOOT_VIEWS].forEach(v => add('page', SI.page, v.name, 'Page', q ? score(q, v.name) * 0.95 : 0, () => go(v.k)));
+  [...VIEWS, ...(pageOff('notebook') ? [] : NB_TABS), ...FOOT_VIEWS].forEach(v => add('page', SI.page, v.name, 'Page', q ? score(q, v.name) * 0.95 : 0, () => go(v.k)));
   if (!q) return out;
   NT.data.notes.forEach(n => add('note', SI.note, n.title, (n.folder ? n.folder + ' · ' : '') + snippetAround(n.text, q), score(q, n.title, n.text), () => MODS.notes.open(n.rel)));
   TD.list.forEach(t => add('todo', SI.todo, t.text, t.done ? 'Done' : t.due ? 'Due ' + dueLabel(t.due) : 'To-do', score(q, t.text) * (t.done ? 0.5 : 1), () => { TD.filter = 'all'; if (t.done) TD.showDone = true; go('todos'); flash(`#v-todos [data-id="${t.id}"]`); }));
@@ -63,12 +64,13 @@ function collect(q){
   });
   Object.entries(SUBJ).forEach(([k, s]) => add('event', SI.cal, `${k} · ${s.name}`, 'Classes', score(q, `${k} ${s.name}`), () => { go('calendar'); setCalView('week', new Date()); }));
   add('event', SI.cal, TT.classes.length || SHIFTS.length ? 'Timetable' : 'Set up your timetable', 'Your classes and work shifts', score(q, 'timetable classes work shifts schedule'), () => openTimetable());
-  SN.list.forEach(s => add('snip', SI.snip, s.title, s.code + ' · Enter copies it', score(q, s.title, s.code + ' ' + (s.tag || '')), () => { s.uses++; saveSnippets(); copyText(s.code, 'Copied to clipboard'); }));
+  if (!pageOff('study')) studySearch(add, q, score, SI.study);
+  if (!pageOff('snippets')) SN.list.forEach(s => add('snip', SI.snip, s.title, s.code + ' · Enter copies it', score(q, s.title, s.code + ' ' + (s.tag || '')), () => { s.uses++; saveSnippets(); copyText(s.code, 'Copied to clipboard'); }));
   VD.list.forEach(v => add('video', SI.video, v.title, v.author || 'YouTube', score(q, v.title, (v.author || '') + ' ' + (v.tags || []).join(' ')), () => openPlayer(v)));
   BD.list.forEach(b => b.cards.forEach(c => c.text && add('board', SI.board, c.text.split('\n')[0].slice(0, 80), 'Board · ' + b.name, score(q, c.text), () => { BD.cur = b.id; BD.sel = new Set([c.id]); go('boards'); centerCard(c); })));
   PJ.list.forEach(p => add('proj', SI.proj, p.name, p.path, score(q, p.name, p.path), () => go('projects')));
   HB.list.forEach(h => add('habit', SI.habit, h.name, 'Habit', score(q, h.name), () => go('habits')));
-  BG.data.entries.forEach(e => e.note && add('money', SI.money, e.note, `${e.kind === 'in' ? '+' : '-'}${money(e.amt)} · ${shortDate(parseISO(e.date))}`, score(q, e.note) * 0.8, () => { BG.month = e.date.slice(0, 7); go('budget'); }));
+  if (!pageOff('budget')) BG.data.entries.forEach(e => e.note && add('money', SI.money, e.note, `${e.kind === 'in' ? '+' : '-'}${money(e.amt)} · ${shortDate(parseISO(e.date))}`, score(q, e.note) * 0.8, () => { BG.month = e.date.slice(0, 7); go('budget'); }));
   return out;
 }
 function centerCard(c){

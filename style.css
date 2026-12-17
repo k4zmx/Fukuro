@@ -237,7 +237,7 @@ body.is-dragging .grp{background:none;box-shadow:inset 0 0 0 1px color-mix(in sr
 .sheet{width:min(450px,92vw);display:flex;flex-direction:column;gap:14px;padding:22px;border-radius:calc(var(--r) + 8px);background:var(--pop-bg);color:var(--pop-ink);box-shadow:0 30px 80px -20px #0008}
 .sheet.small{width:min(380px,92vw)}
 .sheet h2{font-size:17px;font-weight:700}
-.sheet input[type=text],.sheet input[type=date],.sheet input[type=time],.sheet input[type=number],.sheet textarea{width:100%;height:40px;padding:0 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);outline:none}
+.sheet input:not([type]),.sheet input[type=text],.sheet input[type=date],.sheet input[type=time],.sheet input[type=number],.sheet textarea{width:100%;height:40px;padding:0 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);outline:none}
 .sheet .title-in{height:46px;font-size:15.5px;font-weight:600}
 .sheet textarea{height:66px;padding:10px 12px;resize:vertical}
 .sheet input:focus,.sheet textarea:focus{border-color:var(--ink)}

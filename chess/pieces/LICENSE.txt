@@ -1,0 +1,10 @@
+Piece sets from the Lichess project (github.com/lichess-org/lila/tree/master/public/piece), licences per lila's COPYING.md:
+cburnett    Colin M.L. Burnett   GPLv2+ (Wikimedia originals are also BSD/GFDL)
+chessnut    Alexis Luengas       Apache 2.0
+fantasy, celtic, spatial   Maurizio Monge   MIT
+rhosgfx     RhosGFX              CC0 1.0
+papercut    Nikolay Anzarov      CC BY 4.0
+totoy       Kosal Sen            CC BY 4.0
+firi        James Faure          CC BY 4.0
+kiwen-suwi  neverRare            CC BY 4.0
+shapes      flugsio              CC BY-SA 4.0

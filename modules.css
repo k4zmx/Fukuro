@@ -5,6 +5,12 @@
 .view[hidden]{display:none!important}
 .views .app{margin-left:0}
 .panel{position:relative;height:calc(100vh - 2 * var(--pad));margin:var(--pad) var(--pad) var(--pad) 0;border-radius:var(--app-r);box-shadow:var(--app-shadow);border:var(--app-border);background-color:var(--panel);overflow-y:auto;scrollbar-width:thin}
+/* Notebook: Notes, To-dos and Boards share one bar entry with tabs on top */
+.panel.nb{display:flex;flex-direction:column;overflow:hidden}
+.nb-tabs{flex:none;display:flex;padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+.nb-tabs .vseg button{display:inline-flex;align-items:center;gap:7px}
+.nb-body{flex:1;min-height:0;position:relative;overflow-y:auto;scrollbar-width:thin}
+.np .nb-body{overflow:hidden}
 
 /* rail: dark bar whose edge bulges around the active page (drawn in shell.js) */
 :root{--bar:#1c1a17;--bar-ic:#958c7d;--bar-ic-h:#f3eee4}

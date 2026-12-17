@@ -76,6 +76,7 @@ function attRowsHTML(list){
     <span class="att-btns">${Object.entries(ATT_ST).map(([k, s]) => `<button data-atts="${k}" style="--c:${s.c}" title="${s.long}">${ATT_I[k]}<span>${s.label}</span></button>`).join('')}</span></li>`).join('')}</ul>`;
 }
 function attCardHTML(){
+  if (pageOff('classes')) return '';
   const p = attPending(); if (!p.length) return '';
   return `<section class="ov-card ov-att" style="--i:3"><h3>Did you go? · ${p.length} to mark<button data-nav-to="classes">Open</button></h3>
     <div class="ov-b">${attRowsHTML(p.slice(0, 4))}${p.length > 4 ? `<button class="ov-link" data-nav-to="classes">+${p.length - 4} more</button>` : ''}</div></section>`;
@@ -88,7 +89,7 @@ document.addEventListener('click', e => {
 
 /* ---------- when a class ends: one toast + one Windows notification ---------- */
 function attCheck(){
-  if (!CFG.attAsk) return;
+  if (!CFG.attAsk || pageOff('classes')) return;
   const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes(), k = iso(now);
   if (k < ATT_FROM) return;
   weekEvents(weekStart(now)).forEach(e => {

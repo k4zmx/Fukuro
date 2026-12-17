@@ -90,15 +90,12 @@ function journalHTML(){
     <div class="ov-row"><small>${streak ? `${streak} day${streak > 1 ? 's' : ''} in a row` : 'Written into Notes, Journal folder'}</small><button class="ov-link" data-ov="journal">Open ${OI.arrow}</button></div>`;
 }
 function moneyHTML(){
-  syncRecurring();
-  const ym = todayISO().slice(0, 7), {out} = monthSums(ym), lim = CFG.budget, av = available();
-  const late = pendingIncome().filter(p => p.late > 0)[0];
-  const goal = BG.data.pots.filter(p => potTarget(p) && potBal(p) < potTarget(p)).sort((a, b) => potBal(b) / potTarget(b) - potBal(a) / potTarget(a))[0];
-  return `<div class="ov-money"><div><small>Free to spend</small><b class="cu${av < 0 ? ' neg' : ''}" data-v="${Math.round(av)}" data-f="money">${money(av)}</b></div>
+  const ym = todayISO().slice(0, 7), {out} = monthSums(ym), lim = CFG.budget, av = freeMoney();
+  const goal = BG.data.goals.filter(g => g.target && goalSaved(g) < g.target).sort((a, b) => goalSaved(b) / b.target - goalSaved(a) / a.target)[0];
+  return `<div class="ov-money"><div><small>Free money</small><b class="cu${av < 0 ? ' neg' : ''}" data-v="${Math.round(av)}" data-f="money">${money(av)}</b></div>
       <div class="r"><small>Spent in ${MONTHS[new Date().getMonth()]}</small><b class="cu" data-v="${Math.round(out)}" data-f="money">${money(out)}</b></div></div>
     ${lim ? `<span class="bg-meter${out > lim ? ' over' : ''}"><i style="width:${Math.min(100, out / lim * 100)}%"></i></span>` : ''}
-    ${late ? `<button class="ov-late" data-nav-to="budget">${esc(late.r.note || 'Salary')} is ${late.late} day${late.late > 1 ? 's' : ''} late · mark it when it arrives</button>` : ''}
-    ${goal ? `<div class="ov-goal" style="--c:${goal.color}"><span><b>${esc(goal.name)}</b><small>${money(potBal(goal))} of ${money(potTarget(goal))}</small></span><span class="bg-meter"><i style="width:${potBal(goal) / potTarget(goal) * 100}%"></i></span></div>` : ''}
+    ${goal ? `<div class="ov-goal mg mg-${goal.c}"><span><b>${esc(goal.name)}</b><small>${money(goalSaved(goal))} of ${money(goal.target)}</small></span><span class="bg-meter"><i style="width:${goalSaved(goal) / goal.target * 100}%"></i></span></div>` : ''}
     <form class="ov-add" data-ovf="money"><input name="t" placeholder="-300 lunch  ·  +5000  ·  save 2000 laptop" maxlength="80" autocomplete="off"></form>`;
 }
 function weekHTML(){
@@ -138,6 +135,7 @@ function skyHTML(now){
   const s = skyState(), ws = weekStart(now);
   let arc = 'M60,196'; for (let i = 1; i <= 40; i++) { const [x, y] = ARC(i / 40); arc += ` L${x.toFixed(1)},${y.toFixed(1)}`; }
   return `<section class="ov-sky ph-${s.phase}" id="ovSky">
+    ${skyFxHTML()}
     <div class="sky-stars">${STARS.map(([x, y, d]) => `<i style="left:${x}%;top:${y}%;animation-delay:${d}s"></i>`).join('')}</div>
     <svg class="sky-arc" viewBox="0 0 1000 220" preserveAspectRatio="none"><path d="${arc}"/><path class="hz" d="M0,196 L1000,196"/></svg>
     <span class="sky-orb${s.moon ? ' moon' : ''}" id="skyOrb"></span>
@@ -245,12 +243,12 @@ function countUps(root){
   });
 }
 // what matters most comes first: plans in the morning, focus in the afternoon, journal at night
-const OV_CARDS = [['todos', 'To-dos'], ['exams', 'Exams'], ['focus', 'Focus'], ['habits', 'Habits'], ['money', 'Money'], ['journal', 'Journal'], ['week', 'Week hours'], ['clocks', 'Clocks']];
+const OV_CARDS = [['study', 'Study'], ['todos', 'To-dos'], ['exams', 'Exams'], ['focus', 'Focus'], ['habits', 'Habits'], ['money', 'Money'], ['journal', 'Journal'], ['week', 'Week hours'], ['clocks', 'Clocks'], ['pc', 'This PC'], ['music', 'Music']];
 function cardOrder(now){
-  const hide = CFG.ovHide || [];
+  const hide = [...(CFG.ovHide || []), ...(pageOff('budget') ? ['money'] : []), ...(pageOff('study') ? ['study'] : [])];
   if (CFG.ovOrder === 'fixed') return OV_CARDS.map(c => c[0]).filter(k => !hide.includes(k));
-  const h = now.getHours(), base = h >= 5 && h < 12 ? ['todos', 'exams', 'habits', 'focus', 'money', 'journal', 'week', 'clocks']
-    : h >= 12 && h < 18 ? ['focus', 'todos', 'exams', 'habits', 'money', 'week', 'journal', 'clocks'] : ['journal', 'habits', 'money', 'todos', 'focus', 'exams', 'week', 'clocks'];
+  const h = now.getHours(), base = h >= 5 && h < 12 ? ['study', 'todos', 'exams', 'habits', 'focus', 'money', 'journal', 'week', 'clocks', 'pc', 'music']
+    : h >= 12 && h < 18 ? ['study', 'focus', 'todos', 'exams', 'habits', 'money', 'week', 'journal', 'clocks', 'pc', 'music'] : ['journal', 'study', 'habits', 'money', 'todos', 'focus', 'exams', 'week', 'clocks', 'pc', 'music'];
   if (upcomingDL(3).some(x => dlDays(x) <= 3)) base.splice(base.indexOf('exams'), 1), base.unshift('exams');
   return base.filter(k => !hide.includes(k));
 }
@@ -260,11 +258,14 @@ MODS.overview = {
     const now = new Date(), fresh = OV.fresh && CFG.motion !== false;
     const cards = {
       exams:i => card('exams', 'Exams & deadlines', 'calendar', examsHTML(), i), focus:i => card('focus', 'Focus today', 'timers', ovFocusHTML(), i),
+      study:i => studyCardHTML() ? card('study', 'Study', 'study', studyCardHTML(), i) : '',
       todos:i => card('todos', 'To-dos', 'todos', todosHTML(), i), habits:i => card('habits', 'This week', 'habits', habitsHTML(), i),
       journal:i => card('journal', 'Journal', '', journalHTML(), i), money:i => card('money', 'Money', 'budget', moneyHTML(), i),
       week:i => card('week', 'Week hours', 'calendar', weekHTML(), i), clocks:i => CK.list.length > 1 ? card('clocks', 'Clocks', 'clocks', clocksHTML(), i) : '',
+      pc:i => DESK && desk.pc ? card('pc', 'This PC', '', `<div id="ovPc">${pcHTML(PCS.last)}</div>`, i) : '',
+      music:i => card('music', 'Music', 'music', `<div id="ovMusic">${musicCardHTML()}</div>`, i),
     };
-    $('v-overview').innerHTML = `<div class="pg ov${fresh ? ' enter' : ''}">
+    $('v-overview').innerHTML = OV2() ? ov2HTML(now, fresh, cards) : `<div class="pg ov${fresh ? ' enter' : ''}">
       ${skyHTML(now)}
       <p class="ov-say" id="ovSay"${CFG.ovSay === false ? ' hidden' : ''}><span class="owl"></span><span>${esc(digestText(now))}</span></p>
       <div class="ov-top">
@@ -290,11 +291,12 @@ MODS.overview = {
     if (now.getMinutes() !== OV.min) {
       OV.min = now.getMinutes();
       $('ovHM').textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-      if (!$('ovNow').contains(document.activeElement)) $('ovNow').innerHTML = nowCardHTML(now);
-      if (now.getMinutes() % 5 === 0) { $('ovRibbon').innerHTML = ribbonHTML(now); $('ovSum').textContent = todaySummary(now); $('ovSay').lastElementChild.textContent = digestText(now); placeNeedle(); }
+      if (!$('ovNow').contains(document.activeElement)) $('ovNow').innerHTML = OV2() ? nowLineHTML(now) : nowCardHTML(now);
+      if (now.getMinutes() % 5 === 0) { $('ovRibbon').innerHTML = ribbonHTML(now); $('ovSum').textContent = todaySummary(now); if ($('ovSay')) $('ovSay').lastElementChild.textContent = digestText(now); placeNeedle(); }
       if (now.getMinutes() % 30 === 0) loadWeather();
       if (now.getHours() === 0 && now.getMinutes() === 0) return MODS.overview.render();
     }
+    ov2Tick();
     const box = $('ovTimers'); if (!box) return;
     const key = TM.list.map(t => t.run ? t.id + (t.run.paused ? 'p' : 'r') + t.run.phase : '').join();
     if (key !== box.dataset.key) { const had = box.dataset.key != null; box.dataset.key = key; if (had) box.innerHTML = TM.list.some(t => t.run) ? ovTimersHTML() : `<button class="btn primary" data-ov="pomo">${OI.play}Start focus</button>`; return; }
@@ -327,6 +329,9 @@ $('v-overview').addEventListener('click', e => {
   if (hb) { toggleDay(HB.list.find(x => x.id === (hb.dataset.hid || hb.closest('[data-id]').dataset.id)), hb.dataset.ovh); return MODS.overview.render(); }
   const dn = e.target.closest('[data-ovdone]');
   if (dn) { const t = TD.list.find(x => x.id === dn.dataset.ovdone); t.done = true; t.doneAt = Date.now(); saveTodos(); toast('Done · ' + esc(t.text), [['Undo', () => { t.done = false; saveTodos(); MODS.overview.render(); }]]); return MODS.overview.render(); }
+  const om = e.target.closest('[data-om]');
+  if (om) return ovMusicAct(om.dataset.om, om.dataset.i);
+  if (e.target.closest('[data-ov="pcfull"]')) { OV.pcOpen = !OV.pcOpen; const p = $('ovPcFull'); if (p) { p.hidden = !OV.pcOpen; p.innerHTML = pcHTML(PCS.last); } return; }
   const md = e.target.closest('[data-mood]');
   if (md) { journalAdd('', +md.dataset.mood).then(() => MODS.overview.render()); return; }
   const o = e.target.closest('[data-ov]'); if (!o) return;
@@ -350,3 +355,243 @@ $('v-overview').addEventListener('submit', async e => {
   MODS.overview.render();
   $('v-overview').querySelector(`[data-ovf="${f.dataset.ovf}"] input`)?.focus();
 });
+
+/* ---------- This PC: live CPU, GPU, RAM and drives (pcstats.js), only while the card is on screen ---------- */
+const PCS = {last: null, on: false};
+const gbN = b => Math.round(b / 1073741824);
+const gbf = b => (b / 1073741824).toFixed(1);
+function pcRow(label, sub, pct, right, hot){
+  return `<div class="pc-row${hot ? ' hot' : ''}"><div class="pc-top"><b>${label}</b><small>${sub}</small><span>${right}</span></div>
+    <span class="bg-meter${pct >= 90 ? ' over' : ''}"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></span></div>`;
+}
+function pcHTML(s){
+  if (!s) return '<p class="ov-empty">Reading your PC…</p>';
+  const c = s.cpu || {}, g = s.gpu, r = s.ram, deg = t => t == null ? '' : ` · <em class="${t >= 85 ? 'hot' : ''}">${Math.round(t)}°C</em>`, w = x => x ? ` · ${Math.round(x)} W` : '';
+  return [
+    pcRow('CPU', esc(c.name || ''), c.load, c.load == null ? '…' : `${Math.round(c.load)}%${deg(c.temp)}${c.mhz ? ` · ${(c.mhz / 1000).toFixed(1)} GHz` : ''}${w(c.watts)}`, c.temp >= 85),
+    g ? pcRow('GPU', esc(g.name), g.load, `${g.load}%${deg(g.temp)} · ${gbf(g.vramUsed)}/${gbf(g.vramTotal)} GB${w(g.watts)}`, g.temp >= 85) : '',
+    pcRow('RAM', '', r.used / r.total * 100, `${gbf(r.used)} / ${gbf(r.total)} GB`),
+    ...(s.drives || []).map(d => pcRow('Disk ' + d.name, '', d.used / d.total * 100, `${gbN(d.used)} / ${gbN(d.total)} GB · ${gbN(d.total - d.used)} free${deg(d.temp)}`)),
+    `<p class="pc-src">${s.src === 'lhm' ? 'Sensors: LibreHardwareMonitor' : 'Sensors: Windows · CPU temperature is approximate (start LibreHardwareMonitor for the real one)'}</p>`,
+  ].join('');
+}
+if (DESK && desk.pc) {
+  desk.pc.onStats(s => { PCS.last = s; const el = $('ovPc'); if (el) el.innerHTML = el.dataset.mode === 'chips' ? pcChipsHTML(s) : pcHTML(s); const fl = $('ovPcFull'); if (fl && !fl.hidden) fl.innerHTML = pcHTML(s); });
+  // poll only while the card is visible: the Overview is open, the window is shown, and the card isn't hidden
+  setInterval(() => {
+    const want = window.VIEW === 'overview' && !document.hidden && !!$('ovPc');
+    if (want !== PCS.on) { PCS.on = want; desk.pc.watch(want); }
+  }, 1500);
+}
+
+/* ---------- layout v2 (default): the sky, a full-width Today lane, To-dos | Coming up | Music, a status strip ---------- */
+const OV2 = () => CFG.ovLayout !== 'classic';
+const ovOn = k => !(CFG.ovHide || []).includes(k);
+function ov2HTML(now, fresh, cards){
+  const l = typeof STU !== 'undefined' && !pageOff('study') && ovOn('study') && STU.data.last, lm = l && modOf(l.mod), lc = lm && chOf(lm, l.ch);
+  const cont = lc && fileOf(lc, l.kind) ? `<button class="ov2-cont" data-ov-study style="--c:${modColor(lm)}"><span class="ov2-pl">${OI.play}</span>Continue <b>${esc(modShort(lm))} · ${esc(lc.n === 0 ? chName(lc) : 'Ch. ' + lc.n)}</b></button>` : '';
+  const comingUp = [ovOn('exams') ? examsHTML() : '', ovOn('habits') && HB.list.length ? `<div class="ov2-sep"></div>${habitsHTML()}` : ''].join('');
+  return `<div class="pg ov ov2${fresh ? ' enter' : ''}">
+    ${ov2BgHTML()}
+    ${skyHTML(now).replace('<div class="sky-in">', owlHTML(now) + '<div class="sky-in">')}
+    ${attCardHTML()}${reviewCardHTML()}
+    <section class="ov-day ov2-today" style="--i:1">
+      <div class="ov2-th"><h3>Today</h3><span class="ov-sum" id="ovSum">${todaySummary(now)}</span><span class="ov2-sp"></span><span id="ovNow">${nowLineHTML(now)}</span>${cont}</div>
+      <div id="ovRibbon">${ribbonHTML(now)}</div>
+    </section>
+    <div class="ov2-row">
+      ${ovOn('todos') ? cards.todos(2) : ''}
+      ${ovOn('exams') || ovOn('habits') ? card('coming', 'Coming up', 'calendar', comingUp, 3) : ''}
+      ${ovOn('music') && !pageOff('music') ? cards.music(4) : ''}
+    </div>
+    ${stripHTML(now)}
+  </div>`;
+}
+// one line for "right now", next to the Today title
+function nowLineHTML(now){
+  const m = nowMin(), h = now.getHours(), list = todayList(now);
+  const cur = list.find(e => e.s <= m && m < e.e && !e.clash && e.kind !== 'job') || list.find(e => e.s <= m && m < e.e && e.kind === 'job');
+  const next = list.find(e => e.s > m && !e.clash);
+  const name = e => e.kind === 'uni' ? `${e.title} ${typeName(e.t)}` : e.kind === 'job' ? 'Work' : e.title;
+  const room = e => e.kind === 'uni' && e.room ? ' · ' + e.room : '';
+  const left = mins => mins >= 60 ? `${Math.floor(mins / 60)}h ${pad(Math.round(mins % 60))}` : `${Math.max(1, Math.round(mins))} min`;
+  if (cur) return `<span class="nl live" style="--c:${cur.kind === 'job' ? 'var(--job-c)' : cur.c}"><i></i>${cur.kind === 'job' ? 'At work' : cur.kind === 'uni' ? 'In class' : 'Now'} · <b>${esc(name(cur))}</b>${esc(room(cur))} · ${left(cur.e - m)} left</span>`;
+  if (h >= 23 || h < 5) {
+    const tm = addDays(startOfToday(), h < 5 ? 0 : 1), first = weekEvents(weekStart(tm)).filter(e => e.d === dayIndex(tm) && !e.cancelled && !e.allDay && !e.clash).sort((a, b) => a.s - b.s)[0];
+    return first ? `<span class="nl">${h < 5 ? 'Today' : 'Tomorrow'} starts at <b>${fmt(first.s)}</b> · ${esc(name(first))}${esc(room(first))}</span>` : `<span class="nl">Nothing early ${h < 5 ? 'today' : 'tomorrow'}</span>`;
+  }
+  if (next) return `<span class="nl${next.s - m <= 90 ? ' soon' : ''}" style="--c:${next.c}">${next.s - m <= 90 ? 'In ' + left(next.s - m) : 'Next'} · <b>${esc(name(next))}</b> at ${fmt(next.s)}${esc(room(next))}</span>`;
+  return '<span class="nl">Nothing else today</span>';
+}
+// music: what's playing with its controls, or your favorites one click away
+function musicCardHTML(){
+  if (typeof MU === 'undefined') return '';
+  const t = muCur();
+  if (t) {
+    const pct = muAudio.duration ? muAudio.currentTime / muAudio.duration * 100 : 0;
+    return `<div class="om-now"><span class="om-vinyl${muAudio.paused ? ' paused' : ''}" style="--cov:url(${muThumb(t.id)})"><i></i></span><span class="om-t"><b>${esc(t.title)}</b><small>${esc(t.artist || '')}</small></span></div>
+      <canvas class="om-viz" id="omViz"></canvas>
+      <div class="om-bar"><i id="omProg" style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="om-ctl"><button data-om="prev" aria-label="Previous">${MUI.prev}</button><button class="big" data-om="toggle" aria-label="Play or pause">${muAudio.paused ? MUI.play : MUI.pause}</button><button data-om="next" aria-label="Next">${MUI.next}</button>
+        <span class="ov2-sp"></span><button data-om="like" class="${muIsLiked(t.id) ? 'on' : ''}" aria-label="Like">${MUI.heart}</button></div>`;
+  }
+  if (!MU.liked.length) return `<p class="ov-empty">No favorites yet. Search a song in Music and tap the heart.</p><button class="ov-link" data-nav-to="music">${OI.arrow}Open Music</button>`;
+  return `<div class="om-fav-h"><small>Favorites · ${MU.liked.length}</small><button class="btn" data-om="all">${OI.play}Play</button></div>
+    <ul class="om-fav">${MU.liked.slice(0, 4).map((x, i) => `<li><button data-om="one" data-i="${i}"><img src="${muThumb(x.id)}" alt=""><span><b>${esc(x.title)}</b><small>${esc(x.artist || '')}</small></span></button></li>`).join('')}</ul>`;
+}
+function ovMusicAct(a, i){
+  if (a === 'prev') muPrev(); if (a === 'next') muNext(); if (a === 'toggle') muToggle();
+  if (a === 'like' && muCur()) muLike(muCur());
+  if (a === 'all') muPlay(MU.liked, 0);
+  if (a === 'one') muPlay(MU.liked, +i);
+  setTimeout(ovMusicPaint, 60);
+}
+const ovMusicPaint = () => { const el = $('ovMusic'); if (el) el.innerHTML = musicCardHTML(); };
+if (typeof muAudio !== 'undefined') ['play', 'pause', 'loadeddata', 'emptied'].forEach(ev => muAudio.addEventListener(ev, ovMusicPaint));
+
+// the status strip: focus, free time, mood, PC and clocks as small chips
+function focusChipHTML(){
+  const live = TM.list.find(t => t.run);
+  if (live) return `<button class="ov2-chip live" id="ovFocusChip" data-nav-to="timers" data-key="${live.id}${live.run.paused ? 'p' : 'r'}"><i></i>${esc(live.name)} <small id="ovFocusT">${fmtSec(remaining(live))}</small></button>`;
+  const k = todayISO(), mins = FOCUS.filter(f => f.d === k).reduce((a, f) => a + f.m, 0), goal = CFG.focusGoal || 120;
+  return `<button class="ov2-chip" id="ovFocusChip" data-ov="pomo" data-key="" title="Start a focus session"><span class="ring" style="--p:${Math.min(100, mins / goal * 100).toFixed(0)}%"></span>Focus <small>${hm(Math.round(mins)) || '0m'} / ${hm(goal)}</small></button>`;
+}
+function pcChipsHTML(s){
+  if (!s) return '<span class="ov2-chip"><small>Reading your PC…</small></span>';
+  const c = s.cpu || {}, g = s.gpu, r = s.ram, t = v => v == null ? '' : ` · <b class="${v >= 85 ? 'hot' : ''}">${Math.round(v)}°</b>`;
+  return `<button class="ov2-chip" data-ov="pcfull" title="Details">CPU <small>${c.load == null ? '…' : Math.round(c.load) + '%'}${t(c.temp)}</small></button>`
+    + (g ? `<button class="ov2-chip" data-ov="pcfull" title="Details">GPU <small>${g.load}%${t(g.temp)}</small></button>` : '')
+    + `<button class="ov2-chip" data-ov="pcfull" title="Details">RAM <small>${gbf(r.used)}/${Math.round(r.total / 1073741824)} GB</small></button>`;
+}
+function stripHTML(now){
+  const ws = weekStart(now), all = weekEvents(ws);
+  let free = 0; for (let d = dayIndex(now); d < 7; d++) free += freeSlots(all.filter(e => e.d === d), addDays(ws, d)).reduce((a, f) => a + f.e - f.s, 0);
+  const mood = JR.moods[todayISO()];
+  return `<section class="ov2-strip" style="--i:5">
+    ${ovOn('focus') ? focusChipHTML() : ''}
+    ${ovOn('week') ? `<button class="ov2-chip" data-ov="free" title="See your free time">Free this week <small>${hm(free) || '0h'}</small></button>` : ''}
+    ${ovOn('journal') ? `<span class="ov2-chip mood"><button data-ov="journal" title="Open today's journal">Mood</button>${MOOD_FACE.map((fc, i) => `<button class="${mood === i + 1 ? 'on' : ''}" data-mood="${i + 1}" title="${MOODS[i]}">${fc}</button>`).join('')}</span>` : ''}
+    <span class="ov2-sp"></span>
+    ${DESK && desk.pc && ovOn('pc') ? `<span id="ovPc" data-mode="chips" class="ov2-pc">${pcChipsHTML(PCS.last)}</span>` : ''}
+    ${ovOn('clocks') ? CK.list.slice(1, 4).map(c => { const i = clockInfo(c); return `<button class="ov2-chip" data-nav-to="clocks" title="${esc(i.rel)}">${esc(c.label)} <small>${i.hm}</small></button>`; }).join('') : ''}
+    <div class="ov2-pcfull" id="ovPcFull"${OV.pcOpen ? '' : ' hidden'}>${OV.pcOpen ? pcHTML(PCS.last) : ''}</div>
+  </section>`;
+}
+function ov2Tick(){
+  const fc = $('ovFocusChip');
+  if (fc) {
+    const live = TM.list.find(t => t.run), key = live ? live.id + (live.run.paused ? 'p' : 'r') : '';
+    if (key !== fc.dataset.key) fc.outerHTML = focusChipHTML();
+    else if (live) $('ovFocusT').textContent = fmtSec(remaining(live));
+  }
+  const p = $('omProg'); if (p && muAudio.duration) p.style.width = (muAudio.currentTime / muAudio.duration * 100).toFixed(1) + '%';
+}
+
+// the sky moves: clouds drift (more when it's cloudy), rain or snow falls with the forecast, a shooting star at night
+function skyFxHTML(){
+  if (CFG.motion === false) return '';
+  const w = WX.data, ic = w && w.day === todayISO() ? WX_CODE(w.code)[1] : 'sun';
+  const clouds = {sun:2, part:4, cloud:6, fog:6, rain:6, snow:5, storm:7}[ic] ?? 2;
+  const drops = ic === 'rain' || ic === 'storm' ? 46 : ic === 'snow' ? 34 : 0;
+  return `<div class="sky-fx ${ic}" aria-hidden="true">
+    ${Array.from({length:clouds}, (_, i) => `<svg class="cl" viewBox="0 0 110 44" style="top:${6 + (i * 23) % 46}%;width:${100 + (i * 47) % 140}px;animation-duration:${80 + (i * 29) % 70}s;animation-delay:-${(i * 41) % 80}s"><circle cx="32" cy="27" r="13"/><circle cx="55" cy="20" r="17"/><circle cx="78" cy="28" r="12"/><rect x="18" y="27" width="74" height="14" rx="7"/></svg>`).join('')}
+    ${Array.from({length:drops}, (_, i) => `<span class="dp" style="left:${(i * 53.7) % 100}%;animation-delay:-${((i * 0.37) % 3).toFixed(2)}s;animation-duration:${ic === 'snow' ? 5 + (i % 5) : (0.75 + (i % 4) * 0.12).toFixed(2)}s"></span>`).join('')}
+    <span class="shoot"></span><span class="shoot b"></span></div>`;
+}
+
+/* ---------- the owl: sleepy like the logo, eyes follow the mouse, asleep at night, awake before a class ---------- */
+const OWL = {x:0, y:0, raf:0, say:0};
+function owlMood(now){
+  const m = nowMin(), next = todayList(now).find(e => e.s > m && !e.clash && e.kind !== 'job'), h = now.getHours();
+  if (next && next.s - m <= 15) return {k:'alert', say:`${next.title} ${next.kind === 'uni' ? typeName(next.t) : ''} in ${Math.max(1, Math.round(next.s - m))} min${next.room ? ' · ' + next.room : ''}`};
+  if (h >= 23 || h < 6) return {k:'sleep'};
+  return {k:'calm'};
+}
+function owlHTML(now){
+  const md = owlMood(now);
+  return `<button class="owl2 ${md.k}" id="owl2" title="Hoo">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <ellipse class="o-shadow" cx="60" cy="114" rx="30" ry="4"/>
+      <path class="o-body" d="M60 112c-26 0-38-14-38-36 0-12 3-22 9-30L22 18l22 14c5-2 10-3 16-3s11 1 16 3l22-14-9 28c6 8 9 18 9 30 0 22-12 36-38 36z"/>
+      <path class="o-belly" d="M60 108c-14 0-22-8-22-20 0-6 3-11 8-14h28c5 3 8 8 8 14 0 12-8 20-22 20z" opacity=".16"/>
+      <path class="o-face" d="M60 76c-4-6-26-6-30-20-2-9 5-17 14-17 7 0 12 3 16 8 4-5 9-8 16-8 9 0 16 8 14 17-4 14-26 14-30 20z"/>
+      <g class="o-eye l"><ellipse cx="45" cy="56" rx="10" ry="9" class="o-white"/><circle class="o-pupil" cx="45" cy="57" r="7"/><rect class="o-lid" x="33" y="44" width="24" height="12"/></g>
+      <g class="o-eye r"><ellipse cx="75" cy="56" rx="10" ry="9" class="o-white"/><circle class="o-pupil" cx="75" cy="57" r="7"/><rect class="o-lid" x="63" y="44" width="24" height="12"/></g>
+      <path class="o-beak" d="M60 64l-4 7 4 6 4-6z"/>
+      <path class="o-feet" d="M48 112l-3 5M52 112v5M68 112v5M72 112l3 5"/>
+    </svg>
+    <span class="o-z">z<i>z</i></span>
+    <span class="o-say" id="owlSay">${md.say ? esc(md.say) : ''}</span>
+  </button>`;
+}
+// pupils look toward the mouse, a little; lids blink by themselves (CSS)
+addEventListener('pointermove', e => {
+  OWL.x = e.clientX; OWL.y = e.clientY;
+  if (OWL.raf || window.VIEW !== 'overview') return;
+  OWL.raf = requestAnimationFrame(() => {
+    OWL.raf = 0;
+    const o = $('owl2'); if (!o || o.classList.contains('sleep')) return;
+    const r = o.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height * 0.45;
+    const dx = OWL.x - cx, dy = OWL.y - cy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 300) * 3.2;
+    o.style.setProperty('--px', (dx / d * k).toFixed(2) + 'px'); o.style.setProperty('--py', (dy / d * k).toFixed(2) + 'px');
+  });
+});
+document.addEventListener('click', e => {
+  const o = e.target.closest('#owl2'); if (!o) return;
+  const say = $('owlSay'); if (!say) return;
+  if (!o.classList.contains('alert')) say.textContent = digestText(new Date());
+  o.classList.remove('hoot'); void o.offsetWidth; o.classList.add('hoot', 'talk');
+  clearTimeout(OWL.say); OWL.say = setTimeout(() => o.classList.remove('talk'), 6000);
+});
+// every minute the owl wakes, sleeps or perks up
+setInterval(() => {
+  const o = $('owl2'); if (!o) return;
+  const md = owlMood(new Date());
+  if (!o.classList.contains(md.k)) { o.classList.remove('calm', 'sleep', 'alert'); o.classList.add(md.k); if (md.say) { $('owlSay').textContent = md.say; o.classList.add('talk'); } }
+}, 60000);
+
+/* ---------- weather behind the whole page, very faint: the sky's clouds, rain or snow, and stars at night ---------- */
+function ov2BgHTML(){
+  if (CFG.motion === false) return '';
+  const s = skyState(), w = WX.data, ic = w && w.day === todayISO() ? WX_CODE(w.code)[1] : 'sun';
+  const stars = s.phase === 'night' ? Array.from({length:40}, (_, i) => `<i class="st" style="left:${(i * 41.3 + 7) % 100}%;top:${(i * 67.1 + 13) % 100}%;animation-delay:${(i % 7) * 0.6}s"></i>`).join('') : '';
+  const drops = ic === 'rain' || ic === 'storm' ? 60 : ic === 'snow' ? 45 : 0;
+  return `<div class="ov2-bg ${ic} ph-${s.phase}" aria-hidden="true">${stars}
+    ${Array.from({length:4}, (_, i) => `<svg class="cl" viewBox="0 0 110 44" style="top:${12 + i * 22}%;width:${220 + (i * 90) % 200}px;animation-duration:${140 + i * 40}s;animation-delay:-${i * 45}s"><circle cx="32" cy="27" r="13"/><circle cx="55" cy="20" r="17"/><circle cx="78" cy="28" r="12"/><rect x="18" y="27" width="74" height="14" rx="7"/></svg>`).join('')}
+    ${Array.from({length:drops}, (_, i) => `<span class="dp" style="left:${(i * 37.9) % 100}%;animation-delay:-${((i * 0.29) % 4).toFixed(2)}s;animation-duration:${ic === 'snow' ? 9 + (i % 6) : (1.1 + (i % 4) * 0.15).toFixed(2)}s"></span>`).join('')}
+  </div>`;
+}
+
+/* ---------- live bars under the record: Web Audio reads the playing song (main.js allows the stream) ---------- */
+const VIZ = {ctx:null, an:null, buf:null, raf:0};
+function vizStart(){
+  const c = $('omViz'); if (!c || VIZ.raf || typeof muAudio === 'undefined') return;
+  try {
+    if (!VIZ.ctx) {
+      VIZ.ctx = new AudioContext(); const src = VIZ.ctx.createMediaElementSource(muAudio);
+      VIZ.an = VIZ.ctx.createAnalyser(); VIZ.an.fftSize = 128; VIZ.an.smoothingTimeConstant = 0.78;
+      src.connect(VIZ.an); VIZ.an.connect(VIZ.ctx.destination); VIZ.buf = new Uint8Array(VIZ.an.frequencyBinCount);
+    }
+    if (VIZ.ctx.state === 'suspended') VIZ.ctx.resume();
+  } catch { return; }
+  const draw = () => {
+    const cv = $('omViz');
+    if (!cv || window.VIEW !== 'overview' || document.hidden) { VIZ.raf = 0; return; }
+    const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1;
+    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    VIZ.an.getByteFrequencyData(VIZ.buf);
+    const n = 32, bw = w / n, ink = getComputedStyle(cv).color;
+    g.fillStyle = ink;
+    for (let i = 0; i < n; i++) {
+      const v = muAudio.paused ? 0.04 : VIZ.buf[Math.floor(i * VIZ.buf.length * 0.75 / n)] / 255;
+      const bh = Math.max(2, v * h); g.globalAlpha = 0.35 + v * 0.65;
+      g.beginPath(); g.roundRect(i * bw + bw * 0.18, h - bh, bw * 0.64, bh, 2); g.fill();
+    }
+    VIZ.raf = requestAnimationFrame(draw);
+  };
+  VIZ.raf = requestAnimationFrame(draw);
+}
+// the record spins only while the song plays; the bars run while the card is on screen
+if (typeof muAudio !== 'undefined') ['play', 'pause'].forEach(ev => muAudio.addEventListener(ev, () => { document.querySelector('.om-vinyl')?.classList.toggle('paused', muAudio.paused); if (!muAudio.paused) vizStart(); }));
+setInterval(() => { if (window.VIEW === 'overview' && $('omViz') && !VIZ.raf && typeof muAudio !== 'undefined' && !muAudio.paused) vizStart(); }, 1000);

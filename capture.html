@@ -26,9 +26,10 @@ input::placeholder{color:var(--muted)}
 <div class="box"><span class="owl"></span><input id="q" placeholder="To-do · note … · -300 lunch · YouTube link · snip Title :: cmd" autocomplete="off" spellcheck="false"><span class="kind" id="k">To-do</span><button class="undo" id="u">Undo</button></div>
 <script>
 const q = document.getElementById('q'), k = document.getElementById('k'), box = document.querySelector('.box');
-const PH = {off:'To-do · note … · -300 lunch · YouTube link · snip Title :: cmd', on:'Type anything · gym tomorrow 6pm · spent 300 on lunch · ALGO exam nov 3'};
-let ai = false, state = 'type', hideTm = 0;
-const kindOf = v => /youtu\.?be/.test(v) ? 'Video' : /^snip\s/i.test(v) ? 'Snippet' : /^note\s/i.test(v) ? 'Note' : /^([+-]\s*\d|(spent|paid|bought|earned|received|save)\s+\d)/i.test(v) ? 'Money' : ai ? 'Auto' : 'To-do';
+let ai = false, state = 'type', hideTm = 0, money = true, snip = true;
+const placeholder = () => ai ? `Type anything · gym tomorrow 6pm${money ? ' · spent 300 on lunch' : ''} · ALGO exam nov 3`
+  : ['To-do', 'note …', money && '-300 lunch', 'YouTube link', snip && 'snip Title :: cmd'].filter(Boolean).join(' · ');
+const kindOf = v => /youtu\.?be/.test(v) ? 'Video' : snip && /^snip\s/i.test(v) ? 'Snippet' : /^note\s/i.test(v) ? 'Note' : money && /^([+-]\s*\d|(spent|paid|bought|earned|received|save)\s+\d)/i.test(v) ? 'Money' : ai ? 'Auto' : 'To-do';
 function reset(){
   clearTimeout(hideTm); state = 'type';
   box.classList.remove('busy', 'done', 'can-undo');
@@ -52,11 +53,11 @@ deskApp.onCaptureResult(r => {
   q.value = r.text; k.textContent = r.fail ? 'Saved' : 'Added';
   hideTm = setTimeout(() => { reset(); deskApp.captureHide(); }, r.undo ? 3500 : 2200);
 });
-deskApp.onCaptureOpen((mode, on) => {
+deskApp.onCaptureOpen((mode, on, hide = []) => {
   let m = 'light'; try { m = JSON.parse(mode); } catch {}
   if (m === 'auto') m = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   document.documentElement.classList.toggle('dark', m === 'dark');
-  ai = !!on; q.placeholder = ai ? PH.on : PH.off;
+  ai = !!on; money = !hide.includes('budget'); snip = !hide.includes('snippets'); q.placeholder = placeholder();
   if (state !== 'busy') reset();
   q.focus(); q.select();
 });

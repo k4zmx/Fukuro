@@ -1,7 +1,7 @@
 {
   "name": "fukuro",
   "productName": "Fukurō",
-  "version": "1.8.0",
+  "version": "1.12.0",
   "description": "Fukurō 梟 · a calm desktop hub for your week: calendar, timetable, to-dos, notes, budget, habits and focus timers",
   "main": "main.js",
   "author": "Crino Studio",
@@ -20,6 +20,7 @@
   },
   "build": {
     "appId": "com.almig.emploidutemps",
+    "npmRebuild": false,
     "productName": "Fukurō",
     "files": [
       "main.js",
@@ -48,6 +49,14 @@
       "search.js",
       "reminders.js",
       "classes.js",
+      "study.js",
+      "health*.js",
+      "sources.js",
+      "pcstats.js",
+      "study-ai.js",
+      "chess*.js",
+      "chess/**",
+      "vendor/**",
       "ai.js",
       "chat.js",
       "settings.js",
@@ -77,5 +86,8 @@
   "devDependencies": {
     "electron": "^44.7.0",
     "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
+    "telegram": "^2.26.22"
   }
 }

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const data = ipcRenderer.sendSync('store:load') || {};
 
@@ -14,6 +14,40 @@ contextBridge.exposeInMainWorld('deskApp', {
   flash: () => ipcRenderer.send('win:flash'),
   pickFolder: () => ipcRenderer.invoke('pick:folder'),
   gitInfo: dir => ipcRenderer.invoke('git:info', dir),
+  skillsFor: dir => ipcRenderer.invoke('skills:for', dir),
+  pathOf: file => webUtils.getPathForFile(file),
+  chess: {
+    state: () => ipcRenderer.invoke('chess:state'),
+    install: () => ipcRenderer.invoke('chess:install'),
+    go: o => ipcRenderer.invoke('chess:go', o),
+    newGame: () => ipcRenderer.invoke('chess:new'),
+    stop: () => ipcRenderer.send('chess:stop'),
+    onDl: cb => ipcRenderer.on('chess:dl', (_, p) => cb(p)),
+  },
+  pc: {
+    watch: on => ipcRenderer.send('pc:watch', !!on),
+    onStats: cb => ipcRenderer.on('pc:stats', (_, s) => cb(s)),
+  },
+  study: {
+    root: () => ipcRenderer.invoke('study:root'),
+    pick: () => ipcRenderer.invoke('study:pick'),
+    import: (folder, files) => ipcRenderer.invoke('study:import', folder, files),
+    read: rel => ipcRenderer.invoke('study:read', rel),
+    trash: rel => ipcRenderer.invoke('study:trash', rel),
+    reveal: rel => ipcRenderer.invoke('study:reveal', rel),
+  },
+  src: {
+    status: () => ipcRenderer.invoke('src:status'),
+    sync: (src, folder, seen) => ipcRenderer.invoke('src:sync', src, folder, seen),
+    googleConnect: json => ipcRenderer.invoke('google:connect', json),
+    googleDisconnect: () => ipcRenderer.invoke('google:disconnect'),
+    tgLogin: (apiId, apiHash, phone) => ipcRenderer.invoke('tg:login', apiId, apiHash, phone),
+    tgAnswer: v => ipcRenderer.send('tg:answer', v),
+    onTgAsk: cb => ipcRenderer.on('tg:ask', (_, kind) => cb(kind)),
+    tgLogout: () => ipcRenderer.invoke('tg:logout'),
+    tgChats: () => ipcRenderer.invoke('tg:chats'),
+    tgTopics: peer => ipcRenderer.invoke('tg:topics', peer),
+  },
   scanRepos: () => ipcRenderer.invoke('scan:repos'),
   openPath: p => ipcRenderer.invoke('open:path', p),
   openUrl: u => ipcRenderer.invoke('open:url', u),
@@ -25,6 +59,8 @@ contextBridge.exposeInMainWorld('deskApp', {
     state: () => ipcRenderer.invoke('music:state'),
     search: q => ipcRenderer.invoke('music:search', q),
     url: id => ipcRenderer.invoke('music:url', id),
+    spotify: link => ipcRenderer.invoke('music:spotify', link),
+    match: t => ipcRenderer.invoke('music:match', t),
     onEngine: cb => ipcRenderer.on('music:engine', (_, p) => cb(p)),
   },
   notes: {
@@ -61,6 +97,6 @@ contextBridge.exposeInMainWorld('deskApp', {
   captureHide: () => ipcRenderer.send('capture:hide'),
   captureShow: () => ipcRenderer.send('capture:show'),
   captureUndo: () => ipcRenderer.send('capture:undo'),
-  onCaptureOpen: cb => ipcRenderer.on('capture:open', (_, mode, ai) => cb(mode, ai)),
+  onCaptureOpen: cb => ipcRenderer.on('capture:open', (_, mode, ai, hide) => cb(mode, ai, hide)),
   onCaptureResult: cb => ipcRenderer.on('capture:done', (_, r) => cb(r)),
 });

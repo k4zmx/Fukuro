@@ -56,6 +56,7 @@ function rowHTML(t){
     <button class="td-check" data-td="toggle" aria-label="Done">${tdIcon.check}</button>
     <span class="td-text">${esc(t.text)}</span>
     ${t.src === 'miss' ? '<span class="td-tag miss">Missed class</span>' : ''}
+    ${t.proj && pjName(t.proj) ? `<button class="td-tag proj" data-td="proj" title="Open the project plan">${esc(pjName(t.proj))}${t.stage === 'doing' ? ' · doing' : ''}</button>` : ''}
     ${due && !t.done ? `<span class="td-tag due ${bucket(t)}">${due}</span>` : ''}
     ${t.done ? `<span class="td-when">${ago(t.doneAt)}</span>` : ''}
     <button class="td-x" data-td="del" aria-label="Delete">${tdIcon.x}</button></li>`;
@@ -73,20 +74,23 @@ MODS.todos = {
     syncMissed();
     const open = TD.list.filter(t => !t.done), done = TD.list.filter(t => t.done).sort((a, b) => b.doneAt - a.doneAt);
     const f = TD.filter;
-    const shown = open.filter(t => f === 'all' || (f === 'today' ? ['overdue', 'today'].includes(bucket(t)) : f === 'miss' ? t.src === 'miss' : bucket(t) === 'upcoming'));
+    if (f.startsWith('pj:') && !pjName(f.slice(3))) TD.filter = 'all';
+    const inF = (t, k) => k === 'all' || (k === 'today' ? ['overdue', 'today'].includes(bucket(t)) : k === 'miss' ? t.src === 'miss' : k.startsWith('pj:') ? t.proj === k.slice(3) : bucket(t) === 'upcoming');
+    const shown = open.filter(t => inF(t, TD.filter));
+    const pjs = PJ.list.filter(p => open.some(t => t.proj === p.id));
     const groups = [['overdue', 'Overdue'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['later', 'No date']]
       .map(([k, label]) => [label, shown.filter(t => bucket(t) === k).sort((a, b) => (a.due || '').localeCompare(b.due || '') || a.created - b.created)])
       .filter(([, l]) => l.length);
-    const count = k => open.filter(t => k === 'today' ? ['overdue', 'today'].includes(bucket(t)) : k === 'miss' ? t.src === 'miss' : bucket(t) === 'upcoming').length;
+    const count = k => open.filter(t => inF(t, k)).length;
     $('v-todos').innerHTML = `<div class="pg narrow">
       <header class="pg-h"><div><h1>To-dos</h1><p>${open.length} open${DESK ? ' · Ctrl+Shift+Space adds one from anywhere' : ''}</p></div>
         <div class="pg-tools"><button class="btn" data-td="copy">${tdIcon.copy}Copy list</button><button class="btn" data-td="md">${tdIcon.down}Export .md</button></div></header>
       <form class="td-add" id="tdAdd"><input name="text" placeholder="Add a to-do and press Enter" maxlength="200" autocomplete="off">
         <label class="td-date" title="Due date (optional)">${tdIcon.cal}<input type="date" name="due"></label><button class="btn primary">Add</button></form>
-      <div class="chipbar">${[['all', 'All', open.length], ['today', 'Today', count('today')], ['upcoming', 'Upcoming', count('upcoming')], ...(CFG.missTodos || count('miss') ? [['miss', 'Missed classes', count('miss')]] : [])]
-        .map(([k, l, n]) => `<button class="${f === k ? 'on' : ''}" data-tdf="${k}">${l}<small>${n}</small></button>`).join('')}</div>
+      <div class="chipbar">${[['all', 'All', open.length], ['today', 'Today', count('today')], ['upcoming', 'Upcoming', count('upcoming')], ...(CFG.missTodos || count('miss') ? [['miss', 'Missed classes', count('miss')]] : []), ...pjs.map(p => ['pj:' + p.id, p.name, count('pj:' + p.id)])]
+        .map(([k, l, n]) => `<button class="${TD.filter === k ? 'on' : ''}${k.startsWith('pj:') ? ' pj' : ''}" data-tdf="${k}">${esc(l)}<small>${n}</small></button>`).join('')}</div>
       ${groups.map(([label, l]) => `<h3 class="td-h">${label}</h3><ul class="td-list">${l.map(rowHTML).join('')}</ul>`).join('')
-        || `<p class="empty-state">${f === 'all' ? 'Nothing to do. Enjoy it.' : 'Nothing here.'}</p>`}
+        || `<p class="empty-state">${TD.filter === 'all' ? 'Nothing to do. Enjoy it.' : 'Nothing here.'}</p>`}
       ${done.length ? `<div class="td-done-h"><button data-td="showdone">${TD.showDone ? 'Hide' : 'Show'} done (${done.length})</button>${TD.showDone ? '<button data-td="clear">Clear done</button>' : ''}</div>
         ${TD.showDone ? `<ul class="td-list">${done.map(rowHTML).join('')}</ul>` : ''}` : ''}
     </div>`;
@@ -103,7 +107,8 @@ $('v-todos').addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target.elements, text = f.text.value.trim();
   if (!text) return;
-  TD.list.push({id:uid('td'), text, due:f.due.value || null, done:false, created:Date.now()});
+  const proj = TD.filter.startsWith('pj:') ? {proj:TD.filter.slice(3), stage:'todo'} : {};
+  TD.list.push({id:uid('td'), text, due:f.due.value || null, done:false, created:Date.now(), ...proj});
   saveTodos(); MODS.todos.render();
   $('tdAdd').elements.text.focus();
 });
@@ -119,6 +124,7 @@ $('v-todos').addEventListener('click', e => {
       break;
     }
     case 'showdone': TD.showDone = !TD.showDone; MODS.todos.render(); break;
+    case 'proj': MODS.projects.openPlan(t.proj); break;
     case 'clear': {
       const before = TD.list.slice(); TD.list = TD.list.filter(x => !x.done); saveTodos(); MODS.todos.render();
       toast('Done items cleared', [['Undo', () => { TD.list = before; saveTodos(); MODS.todos.render(); }]]);

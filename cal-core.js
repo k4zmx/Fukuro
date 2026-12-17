@@ -80,6 +80,7 @@ function weekEvents(ws = cur){
     if (j.allDay) push({id:j.id, kind:'job', allDay:true, label:j.label, d:j.d});
     else push({id:j.id, kind:'job', title:'Work', soft:j.soft, d:j.d, s:j.s, e:j.e, ...state.base[j.id]});
   });
+  if (typeof healthSlots === 'function') healthSlots(ws).forEach(push);
   state.events.forEach(p => {
     if (p.repeat) return push({...p, kind:'perso', c:catOf(p.cat).c});
     const diff = Math.round((parseISO(p.date) - ws) / 864e5);

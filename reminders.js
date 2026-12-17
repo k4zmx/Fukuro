@@ -22,7 +22,6 @@ function digestText(now){
   if (mine.length) parts.push(mine.slice(0, 2).map(e => `${e.title} at ${fmt(e.s)}`).join(', '));
   if (due.length) parts.push(`${due.length} to-do${due.length > 1 ? 's' : ''} due`);
   soon.forEach(x => parts.push(`${DL_KIND[x.kind].label.toLowerCase()} ${dlName(x)} ${dlIn(x)}`));
-  pendingIncome().filter(p => p.late > 0).slice(0, 1).forEach(p => parts.push(`${(p.r.note || 'salary').toLowerCase()} ${p.late} day${p.late > 1 ? 's' : ''} late`));
   return parts.length ? parts.join(' · ') : 'Nothing planned. A good day to get ahead.';
 }
 

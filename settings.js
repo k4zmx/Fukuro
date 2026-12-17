@@ -29,14 +29,17 @@ MODS.settings = {
 
       <section class="st-card"><h3>General</h3>
         ${row('Week starts on', 'The first column of the calendar', `<select class="st-sel" data-wk="1">${[[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']].map(([v, l]) => `<option value="${v}" ${v === CFG.weekStart ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-        ${row('Open on', 'The page you see when Fukurō starts', sel('startPage', [['last', 'Where I left off'], ['overview', 'Overview'], ['calendar', 'Calendar'], ['todos', 'To-dos'], ['notes', 'Notes'], ['budget', 'Budget']], CFG.startPage, true))}
+        ${row('Open on', 'The page you see when Fukurō starts', sel('startPage', [['last', 'Where I left off'], ['overview', 'Overview'], ['calendar', 'Calendar'], ['todos', 'To-dos'], ['notes', 'Notes'], ['budget', 'Money']].filter(([k]) => !pageOff(k)), CFG.startPage, true))}
+        ${row('Pages', 'Click to show or hide in the side bar · nothing is deleted', `<div class="st-chips">${ALL_VIEWS.filter(v => v.k !== 'overview').map(v => `<button class="${pageOff(v.k) ? '' : 'on'}" data-page="${v.k}">${v.name}</button>`).join('')}</div>`)}
         ${toggle('sound', CFG.sound !== false, 'Sounds', 'The chime for timers and reminders')}
+        ${toggle('stDark', CFG.stDark !== false, 'Dim PDF pages in dark mode', 'Study reader · easier on the eyes at night')}
         ${toggle('vdAuto', CFG.vdAuto, 'Mark videos watched near the end', 'In the video player, once you pass 90%')}
         ${toggle('motion', CFG.motion !== false, 'Animations', 'Cards sliding in and numbers counting up on the Overview')}
       </section>
 
       <section class="st-card"><h3>Overview</h3>
-        ${row('Cards', 'Click to show or hide', `<div class="st-chips">${OV_CARDS.map(([k, l]) => `<button class="${(CFG.ovHide || []).includes(k) ? '' : 'on'}" data-ovcard="${k}">${l}</button>`).join('')}</div>`)}
+        ${row('Layout', 'New: one lane for today, three columns, a status strip', sel('ovLayout', [['new', 'New'], ['classic', 'Classic']], CFG.ovLayout || 'new', true))}
+        ${row('Cards', 'Click to show or hide', `<div class="st-chips">${OV_CARDS.filter(([k]) => !(k === 'money' && pageOff('budget'))).map(([k, l]) => `<button class="${(CFG.ovHide || []).includes(k) ? '' : 'on'}" data-ovcard="${k}">${l}</button>`).join('')}</div>`)}
         ${row('Card order', '', sel('ovOrder', [['time', 'Changes with the time of day'], ['fixed', 'Always the same']], CFG.ovOrder, true))}
         ${toggle('ovSuggest', CFG.ovSuggest !== false, 'Suggestions when you are free', 'Revise for a close exam, a habit that is behind, or your top to-do')}
         ${toggle('ovSay', CFG.ovSay !== false, 'Summary line', 'The owl sentence under the sky')}
@@ -83,13 +86,19 @@ MODS.settings = {
         ${row('Daily focus goal', 'Shown on the Overview', sel('focusGoal', [[30, '30 min'], [60, '1 hour'], [90, '1h 30'], [120, '2 hours'], [180, '3 hours'], [240, '4 hours']], CFG.focusGoal))}
       </section>
 
-      <section class="st-card"><h3>Budget</h3>
+      <section class="st-card"${pageOff('budget') ? ' hidden' : ''}><h3>Money</h3>
         ${row('Currency', 'Symbol or code, e.g. €, $, £, DA', `<input type="text" class="st-txt short" data-cfg="currency" value="${esc(CFG.currency)}" maxlength="5">`)}
-        ${row('Monthly spending limit', '0 means no limit', `<input type="number" class="st-txt" data-cfg="budget" value="${CFG.budget || 0}" min="0" step="100">`)}
-        ${toggle('recAuto', CFG.recAuto !== false, 'Add monthly expenses by themselves', 'Off: they show as due until you tap Paid, like your salary')}
-        ${toggle('limWarn', CFG.limWarn !== false, 'Limit warnings', 'A heads-up at 80% of a category limit and when you go over')}
-        ${toggle('planFill', CFG.planFill !== false, 'Fill the savings plan on payday', 'Ticked by default when you confirm your salary')}
+        ${row('Monthly cap', 'The most you want to spend a month. 0 means no cap', `<input type="number" class="st-txt" data-cfg="budget" value="${CFG.budget || 0}" min="0" step="100">`)}
+        ${toggle('limWarn', CFG.limWarn !== false, 'Cap warnings', 'A heads-up at 80% of your monthly cap and when you go over')}
       </section>
+
+      ${hlSettingsHTML()}
+      ${DESK && !pageOff('study') ? studySourcesHTML() : ''}
+      ${DESK && !pageOff('chess') ? `<section class="st-card"><h3>Chess</h3>
+        ${toggle('chSound', CFG.chSound !== false, 'Board sounds', 'Moves, captures, check')}
+        ${toggle('chAutoReview', CFG.chAutoReview !== false, 'Review every game automatically', 'Stockfish checks your game as soon as it ends')}
+        ${toggle('chCoach', CFG.chCoach !== false, 'AI coach notes in reviews', 'One short Haiku call per reviewed game')}
+        ${toggle('chEval', CFG.chEval !== false, 'Engine bar in practice games', 'Shows who is better; never in ranked games')}</section>` : ''}
 
       <section class="st-card"><h3>Your data</h3>
         ${DESK ? row('Everything except notes', esc(ST.info.dataFile), '<button class="btn" data-st="opendata">Open folder</button>') : ''}
@@ -144,6 +153,12 @@ $('v-settings').addEventListener('click', async e => {
     const k = oc.dataset.ovcard, hide = new Set(CFG.ovHide || []);
     hide.has(k) ? hide.delete(k) : hide.add(k);
     setCfg('ovHide', [...hide]); oc.classList.toggle('on'); return;
+  }
+  const pg = e.target.closest('[data-page]');
+  if (pg) {
+    const k = pg.dataset.page, hide = new Set(CFG.pgHide || []);
+    hide.has(k) ? hide.delete(k) : hide.add(k);
+    setCfg('pgHide', [...hide]); syncPages(); MODS.settings.render(); return;
   }
   const b = e.target.closest('[data-st]'); if (!b) return;
   switch (b.dataset.st) {

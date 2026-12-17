@@ -21,7 +21,7 @@ Windows 10 and 11. Release notes are on the [releases page](https://github.com/k
 
 ## What's inside
 
-Calendar · timetable · class check-ins · exams and revision planner · to-dos · notes · budget · habits · focus timer · videos · music · chat
+Calendar · timetable · class check-ins · exams and revision planner · study hub with a PDF reader · to-dos, notes and boards · projects · money · habits · health (training and food) · chess · focus timer · videos · music · chat
 
 <p align="center">
   <img src="docs/readme/data.png" alt="Good to know: your data stays home. Everything is saved in Documents\Fukurō\data.json, notes are plain .md files. No account, no tracking. Export anytime from Settings." width="100%">
@@ -32,7 +32,10 @@ Calendar · timetable · class check-ins · exams and revision planner · to-dos
 
 - **Weather**: your city's coordinates go to [Open-Meteo](https://open-meteo.com).
 - **Music and videos**: YouTube, through [yt-dlp](https://github.com/yt-dlp/yt-dlp) (downloaded once on first use). Songs are streamed, not saved.
-- **AI** (chat, smart quick capture, weekly review): optional, and only through **your own** [Claude Code](https://claude.com/claude-code) sign-in. Without it, everything else works the same.
+- **Study sources** (optional): PDFs from a course website, a public Google Drive folder, Google Classroom or Telegram. Classroom and Telegram use **your own** API keys and only read.
+- **Spotify playlists** (optional): the public playlist page is read once to get the song list, then each song is found on YouTube.
+- **Chess**: the [Stockfish](https://stockfishchess.org) engine is downloaded once on first use.
+- **AI** (chat, smart quick capture, weekly review, study tools, chess coach): optional, and only through **your own** [Claude Code](https://claude.com/claude-code) sign-in. Without it, everything else works the same.
 - **Updates**: a check against this repo's releases.
 
 </details>
@@ -58,4 +61,4 @@ Plain HTML, CSS and JavaScript in Electron, no build step. The scripts share one
   <a href="https://crinostudio.com"><img src="docs/readme/crino.png" alt="Made by Crino Studio. Our apps first. Then yours. crinostudio.com" width="100%"></a>
 </p>
 
-<p align="center"><sub><a href="LICENSE">MIT</a> · The bundled <a href="https://github.com/kosbarts/Commissioner">Commissioner</a> font is under the SIL Open Font License.</sub></p>
+<p align="center"><sub><a href="LICENSE">MIT</a> · The bundled <a href="https://github.com/kosbarts/Commissioner">Commissioner</a> font is under the SIL Open Font License. <a href="https://mozilla.github.io/pdf.js/">PDF.js</a> (Apache 2.0) and <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD) are bundled; chess piece sets are listed in <code>chess/pieces/LICENSE.txt</code>; puzzles and openings come from <a href="https://database.lichess.org">Lichess</a> (CC0). Stockfish (GPL 3) is downloaded separately, not bundled.</sub></p>

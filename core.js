@@ -24,11 +24,19 @@ const CFG = Object.assign({
   missTodos: false, calTodos: true, snap: 5,                      // calendar & to-dos
   remExam: true,                                                   // exam warnings
   attAsk: true,                                                    // "did you go?" when a class ends
+  chSound: true, chAutoReview: true, chCoach: true, chEval: true, // chess
+  stDark: true,                                                    // study: dim PDF pages in dark mode
   vdAuto: true,                                                    // videos: watched near the end
-  recAuto: true, limWarn: true, planFill: true,                    // budget automation
+  hlRemind: true, hlLead: 30, hlCal: true, hlHabit: true, hlAutoMeals: true,   // health: gym reminder, calendar slots, Gym habit, fixed meals
+  hlProtLow: false,                                                // health: count protein 1 g under the label
+  limWarn: true,                                                  // money: cap warnings
+  pgHide: ['snippets'],                                  // pages left out of the bar (code stays)
 }, store.get('cfg', {}));
 const saveCfg = () => store.set('cfg', CFG);
 if (LEGACY) { saveCfg(); store.set('setup', 1); }
+// the capture window reads the saved file, not these defaults
+if (!('pgHide' in store.get('cfg', {}))) saveCfg();
+const pageOff = k => (CFG.pgHide || []).includes(k);
 // day 0 is the first column of the week
 const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const DAYS = DAY_NAMES.map((_, i) => DAY_NAMES[(CFG.weekStart + i) % 7]);

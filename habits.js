@@ -68,10 +68,11 @@ function openHabitForm(h){
     <input type="text" name="name" class="title-in" placeholder="Name (e.g. Gym, Read, German)" maxlength="30" required value="${h ? esc(h.name) : ''}">
     <div class="field-lbl">How often</div>
     <div class="quick hb-target">${[1, 2, 3, 4, 5, 6, 7].map(n => `<label><input type="radio" name="target" value="${n}" ${(h ? h.target : 3) === n ? 'checked' : ''}><span>${n === 7 ? 'Every day' : n + '× week'}</span></label>`).join('')}</div>
+    <label class="hl-cbx"><input type="checkbox" name="hl" ${h?.hl ? 'checked' : ''}> Show in Health › Today</label>
     <div class="field-lbl">Colour</div>
     <div class="swatches">${PALETTE.map(p => `<label style="--c:${p}"><input type="radio" name="color" value="${p}" ${p === color ? 'checked' : ''}></label>`).join('')}</div>
     ${sheetActions(!!h)}`, f => {
-      const v = {name:f.name.value.trim(), target:+f.target.value, color:f.color.value};
+      const v = {name:f.name.value.trim(), target:+f.target.value, color:f.color.value, hl:f.hl.checked};
       if (h) Object.assign(h, v); else HB.list.push({id:uid('h'), days:{}, ...v});
       saveHabits(); MODS.habits.render();
     });

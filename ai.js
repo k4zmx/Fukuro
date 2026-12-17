@@ -28,7 +28,7 @@ const CAP_SYS = `You turn one short note typed into a planner app into actions. 
 Action types:
 {"type":"todo","text":"...","due":"YYYY-MM-DD" or null}
 {"type":"event","title":"...","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM","weekly":false,"cat":"category key or empty"}
-{"type":"money","kind":"out" or "in","amount":123,"note":"what it was","cat":"category key","account":"account id","date":"YYYY-MM-DD"}
+{"type":"money","kind":"out" or "in","amount":123,"note":"what it was","cat":"category key","date":"YYYY-MM-DD"}
 {"type":"exam","kind":"exam" or "test" or "due","subject":"subject key or empty","title":"...","date":"YYYY-MM-DD","time":"HH:MM" or "","room":""}
 {"type":"habit","habit":"habit id","date":"YYYY-MM-DD"}
 {"type":"note","text":"..."}
@@ -42,8 +42,7 @@ function capPrompt(text){
 Coming days (take dates from here): ${days.join(', ')}
 Event categories: ${kv(state.cats.map(c => `${c.k}=${c.label}`))}
 Subjects: ${kv(Object.entries(SUBJ).map(([k, s]) => `${k}=${s.name}`))}
-Spending categories: ${BCAT.out.map(c => c[0]).join(', ')}. Income: ${BCAT.in.map(c => c[0]).join(', ')}
-Accounts: ${kv(BG.data.wallets.map(w => `${w.id}=${w.name}`))}
+${pageOff('budget') ? '' : `Spending categories: ${BCAT.out.map(c => c[0]).join(', ')}. Income: ${BCAT.in.map(c => c[0]).join(', ')}`}
 Habits: ${kv(HB.list.map(h => `${h.id}=${h.name}`))}
 
 Note: ${text}`;
@@ -69,10 +68,10 @@ async function applyAction(a){
       return [`${title} · ${a.weekly ? 'every ' + DAY_NAMES[d.getDay()] : shortDate(d)}, ${fmt(s)}–${fmt(e)}`, () => { state.events = state.events.filter(x => x !== ev); }];
     }
     case 'money': {
-      const amt = Math.abs(+a.amount); if (!amt) return;
+      const amt = Math.abs(+a.amount); if (!amt || pageOff('budget')) return;
       const kind = a.kind === 'in' ? 'in' : 'out', note = clip(a.note, 60);
       const cat = BCAT[kind].some(c => c[0] === a.cat) ? a.cat : guessCat(note, kind);
-      const e = {id:uid('m'), date, amt, kind, cat, note, w:BG.data.wallets.some(w => w.id === a.account) ? a.account : 'cash'};
+      const e = {id:uid('m'), date, amt, kind, cat, note};
       BG.data.entries.push(e); setTimeout(() => limitWarning(e), 2600);
       return [`${kind === 'out' ? 'Spent' : 'Earned'} ${money(amt)} · ${bcat(cat)[1]}${note ? ' · ' + note : ''}`, () => { BG.data.entries = BG.data.entries.filter(x => x !== e); }];
     }
@@ -103,7 +102,8 @@ const saveCaptured = () => { saveTodos(); saveBudget(); saveDL(); saveHabits(); 
 // null: not worth a request, the caller keeps it as a plain to-do
 async function aiCapture(text){
   if (!wantsAI(text)) return null;
-  const r = await aiAsk(CAP_SYS, capPrompt(text), 'haiku', 30000);
+  const sys = pageOff('budget') ? CAP_SYS.replace(/^\{"type":"money".*\n/m, '') : CAP_SYS;
+  const r = await aiAsk(sys, capPrompt(text), 'haiku', 30000);
   const acts = r.ok ? aiJSON(r.text)?.actions : null;
   const done = [], undo = [];
   if (Array.isArray(acts)) for (const a of acts.slice(0, 6)) {
@@ -165,7 +165,7 @@ function reviewStats(ws){
     `To-dos: ${done.length} done, ${added} added, ${open.length} open${overdue.length ? ` (${overdue.length} overdue)` : ''}`,
     `Focus: ${hm(fMin) || '0h'}${fDays ? ` on ${fDays} day${fDays > 1 ? 's' : ''}` : ''} · goal ${hm(CFG.focusGoal)} a day`,
     habits.length ? `Habits: ${habits.join(' · ')}` : '',
-    spent || earned ? `Money: spent ${money(spent)}${cats.length ? ` (${cats.slice(0, 4).join(', ')})` : ''}${earned ? ` · earned ${money(earned)}` : ''}${usual ? ` · a usual week is ${money(usual)}` : ''}` : '',
+    !pageOff('budget') && (spent || earned) ? `Money: spent ${money(spent)}${cats.length ? ` (${cats.slice(0, 4).join(', ')})` : ''}${earned ? ` · earned ${money(earned)}` : ''}${usual ? ` · a usual week is ${money(usual)}` : ''}` : '',
     moods.length ? `Mood: ${(moods.reduce((a, b) => a + b, 0) / moods.length).toFixed(1)}/5 over ${moods.length} day${moods.length > 1 ? 's' : ''}` : '',
     dls.length ? `Coming up: ${dls.join(', ')}` : '',
     `Next week: ${hm(free.reduce((a, f) => a + f.e - f.s, 0)) || '0h'} free${slots.length ? `, longest gaps ${slots.join(', ')}` : ''}`,

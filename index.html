@@ -13,6 +13,10 @@
 <link rel="stylesheet" href="cal-plus.css">
 <link rel="stylesheet" href="hub.css">
 <link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="study.css">
+<link rel="stylesheet" href="chess.css">
+<link rel="stylesheet" href="money.css">
+<link rel="stylesheet" href="health.css">
 </head>
 <body>
 
@@ -99,18 +103,21 @@
   </main>
 </div>
 <section class="view panel" data-view="classes" id="v-classes"></section>
+<section class="view panel np" data-view="study" id="v-study"></section>
 <section class="view panel np" data-view="chat" id="v-chat"></section>
 <section class="view panel" data-view="timers" id="v-timers"></section>
 <section class="view panel" data-view="clocks" id="v-clocks"></section>
-<section class="view panel" data-view="todos" id="v-todos"></section>
-<section class="view panel np" data-view="notes" id="v-notes"></section>
-<section class="view panel np" data-view="boards" id="v-boards"></section>
+<section class="view panel nb" data-view="todos"><nav class="nb-tabs"></nav><div class="nb-body" id="v-todos"></div></section>
+<section class="view panel np nb" data-view="notes"><nav class="nb-tabs"></nav><div class="nb-body" id="v-notes"></div></section>
+<section class="view panel np nb" data-view="boards"><nav class="nb-tabs"></nav><div class="nb-body" id="v-boards"></div></section>
 <section class="view panel" data-view="habits" id="v-habits"></section>
 <section class="view panel" data-view="projects" id="v-projects"></section>
 <section class="view panel" data-view="snippets" id="v-snippets"></section>
 <section class="view panel" data-view="videos" id="v-videos"></section>
 <section class="view panel" data-view="music" id="v-music"></section>
+<section class="view panel np" data-view="chess" id="v-chess"></section>
 <section class="view panel" data-view="budget" id="v-budget"></section>
+<section class="view panel" data-view="health" id="v-health"></section>
 <section class="view panel" data-view="settings" id="v-settings"></section>
 </div>
 </div>
@@ -194,8 +201,19 @@
 <script src="search.js"></script>
 <script src="reminders.js"></script>
 <script src="classes.js"></script>
+<script src="study.js"></script>
+<script src="health.js"></script>
+<script src="health-train.js"></script>
+<script src="health-food.js"></script>
+<script src="health-body.js"></script>
 <script src="ai.js"></script>
 <script src="chat.js"></script>
+<script src="study-ai.js"></script>
+<script src="chess.js"></script>
+<script src="chess-review.js"></script>
+<script src="chess-learn.js"></script>
+<script src="chess-open.js"></script>
+<script src="chess-coach.js"></script>
 <script src="settings.js"></script>
 <script src="overview.js"></script>
 </body>

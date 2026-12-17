@@ -61,6 +61,22 @@ ipcMain.handle('open:path', (_, p) => shell.openPath(p));
 ipcMain.handle('open:url', (_, u) => /^https?:\/\//.test(u) && shell.openExternal(u));
 ipcMain.handle('open:code', (_, p) => new Promise(res => execFile('code', [p], { shell: true }, err => res(!err))));
 
+// Claude Code skills for a repo: user skills whose SKILL.md names its path, plus skills kept inside the repo
+ipcMain.handle('skills:for', (_, dir) => {
+  const norm = s => s.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+  const want = norm(dir), found = new Set();
+  const scan = (root, own) => {
+    let ds = []; try { ds = fs.readdirSync(root, { withFileTypes: true }); } catch { return; }
+    for (const d of ds) {
+      if (!d.isDirectory()) continue;
+      let txt; try { txt = fs.readFileSync(path.join(root, d.name, 'SKILL.md'), 'utf8'); } catch { continue; }
+      if (own || norm(txt).includes(want)) found.add((txt.match(/^name:\s*(.+)$/m)?.[1] || d.name).trim());
+    }
+  };
+  scan(path.join(os.homedir(), '.claude', 'skills'), false);
+  scan(path.join(dir, '.claude', 'skills'), true);
+  return [...found];
+});
 const git = (cwd, args) => new Promise(res => execFile('git', args, { cwd, windowsHide: true, timeout: 8000 }, (err, out) => res(err ? null : out.trim())));
 ipcMain.handle('git:info', async (_, dir) => {
   if (!fs.existsSync(dir)) return { ok: false, error: 'Folder not found' };
@@ -159,6 +175,29 @@ ipcMain.handle('notes:rename', (_, rel, title, folder) => {
 ipcMain.handle('notes:trash', (_, rel) => shell.trashItem(inRoot(rel)));
 ipcMain.handle('notes:mkdir', (_, name) => { const n = cleanName(name); fs.mkdirSync(inRoot(n), { recursive: true }); return n; });
 ipcMain.handle('notes:rmdir', (_, name) => shell.trashItem(inRoot(name)));
+/* ---------- Study hub: uni PDFs copied next to data.json, Study\<Module>\file.pdf ---------- */
+const studyRoot = path.join(dataDir, 'Study');
+const inStudy = rel => { const f = path.resolve(studyRoot, rel); if (!f.startsWith(studyRoot + path.sep)) throw new Error('outside the study folder'); return f; };
+ipcMain.handle('study:root', () => studyRoot);
+ipcMain.handle('study:pick', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], title: 'Pick lecture and TD PDFs', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+  return r.canceled ? [] : r.filePaths;
+});
+ipcMain.handle('study:import', (_, folder, files) => {
+  const dir = path.join(studyRoot, cleanName(folder) || 'Other');
+  fs.mkdirSync(dir, { recursive: true });
+  return files.filter(f => /\.pdf$/i.test(f) && fs.existsSync(f)).map(f => {
+    const ext = path.extname(f), base = path.basename(f, ext);
+    let name = base + ext, n = 2;
+    while (fs.existsSync(path.join(dir, name))) name = `${base} ${n++}${ext}`;
+    fs.copyFileSync(f, path.join(dir, name));
+    return { rel: path.relative(studyRoot, path.join(dir, name)), name: base };
+  });
+});
+ipcMain.handle('study:read', (_, rel) => fs.promises.readFile(inStudy(rel)));
+ipcMain.handle('study:trash', (_, rel) => shell.trashItem(inStudy(rel)));
+require('./sources')({ ipcMain, studyRoot, userData: app.getPath('userData'), cleanName, getWin: () => win });
+ipcMain.handle('study:reveal', (_, rel) => rel ? shell.showItemInFolder(inStudy(rel)) : (fs.mkdirSync(studyRoot, { recursive: true }), shell.openPath(studyRoot)));
 // pasted pictures go to Notes/attachments; the note links them with a path relative to itself
 ipcMain.handle('notes:image', (_, rel, dataURL) => {
   const m = /^data:image\/(png|jpe?g|gif|webp);base64,(.+)$/.exec(dataURL || '');
@@ -204,7 +243,7 @@ function showCapture(){
   capture.setPosition(Math.round(workArea.x + (workArea.width - 620) / 2), Math.round(workArea.y + workArea.height * 0.22));
   capture.show(); capture.focus();
   let cfg = {}; try { cfg = JSON.parse(data['jk.cfg'] || '{}'); } catch {}
-  capture.webContents.send('capture:open', data['jk.mode'] || '"light"', cfg.aiCapture !== false && !!findClaude());
+  capture.webContents.send('capture:open', data['jk.mode'] || '"light"', cfg.aiCapture !== false && !!findClaude(), cfg.pgHide || []);
 }
 function registerHotkey(){
   globalShortcut.unregisterAll();
@@ -243,6 +282,8 @@ function runClaude(args, input, ms, onOut){
     if (!bin) return res({ code: -1, out: '', err: 'missing' });
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE; delete env.CLAUDECODE;
+    // Haiku calls are short jobs: older CLIs let it think for thousands of tokens (37 s vs 4 s on a chess review)
+    if (args.includes('haiku')) env.MAX_THINKING_TOKENS = '0';
     // an npm install only has claude.cmd, which needs a shell (and quoted arguments)
     const cmd = /\.cmd$/i.test(bin);
     p = spawn(cmd ? `"${bin}"` : bin, cmd ? args.map(a => `"${a}"`) : args, { cwd: aiDir, env, windowsHide: true, shell: cmd });
@@ -271,6 +312,8 @@ ipcMain.handle('ai:ask', async (_, { system, prompt, model = 'haiku', timeout = 
   } catch { return { ok: false, error: (r.err || r.out).trim().slice(0, 300) || 'no answer' }; }
 });
 // chat: the same call, but the answer streams back as it is written
+const stopPcStats = require('./pcstats')({ ipcMain, getWin: () => win });
+const stopChess = require('./chess-engine')({ ipcMain, net, app, getWin: () => win });
 const chatProcs = new Map();
 ipcMain.handle('ai:chat', async (e, { id, system, prompt, model = 'haiku' }) => {
   fs.mkdirSync(aiDir, { recursive: true });
@@ -355,6 +398,43 @@ ipcMain.handle('music:search', async (_, q) => {
     if (r.code !== 0) return { ok: false, error: ytErr(r) };
     const j = JSON.parse(r.out);
     return { ok: true, list: (j.entries || []).filter(e => e.id && e.duration).map(e => ({ id: e.id, title: e.title, artist: e.channel || e.uploader || '', dur: Math.round(e.duration) })) };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+// a public Spotify playlist or album, read from its embed page (no Spotify account): name, cover, tracks
+ipcMain.handle('music:spotify', async (_, link) => {
+  try {
+    const m = String(link).match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(playlist|album)\/([A-Za-z0-9]+)/);
+    if (!m) return { ok: false, error: 'Paste a Spotify playlist or album link' };
+    const r = await net.fetch(`https://open.spotify.com/embed/${m[1]}/${m[2]}`, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36' } });
+    if (!r.ok) return { ok: false, error: r.status === 404 ? 'Not found · is the playlist public?' : `Spotify answered ${r.status}` };
+    const html = await r.text(), d = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    const e = d && JSON.parse(d[1]).props?.pageProps?.state?.data?.entity;
+    if (!e?.trackList?.length) return { ok: false, error: 'No tracks found · is the playlist public?' };
+    return { ok: true, kind: m[1], id: m[2], name: e.name || e.title || 'Spotify playlist', cover: e.coverArt?.sources?.[0]?.url || '',
+      tracks: e.trackList.map(t => ({ title: t.title, artists: t.subtitle || '', dur: Math.round((t.duration || 0) / 1000), uri: t.uri })) };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+// the YouTube video that is this track: close in length, the artist's own upload or official audio, not a cover or a live
+const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\(.*?\)|\[.*?\]|feat\.?.*$|ft\.?.*$/g, ' ').replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
+const BAD = /\b(live|cover|karaoke|instrumental|8d|sped ?up|slowed|reverb|nightcore|reaction|tutorial|remix|mashup|loop|1 hour|10 hours)\b/;
+ipcMain.handle('music:match', async (_, t) => {
+  try {
+    const first = String(t.artists).split(',')[0].trim();
+    const r = await yt([`ytsearch6:${first} ${t.title}`, '--flat-playlist', '-J'], 45000);
+    if (r.code !== 0) return { ok: false, error: ytErr(r) };
+    const want = fold(t.title), artist = fold(first);
+    const list = (JSON.parse(r.out).entries || []).filter(e => e.id && e.duration).map(e => {
+      const title = fold(e.title), ch = fold(e.channel || e.uploader), diff = t.dur ? Math.abs(e.duration - t.dur) : 0;
+      let s = 0;
+      s += diff <= 3 ? 40 : diff <= 8 ? 28 : diff <= 20 ? 10 : diff <= 45 ? -10 : -40;
+      if (want && title.includes(want)) s += 25; else if (want && want.split(' ').filter(w => w.length > 2).every(w => title.includes(w))) s += 15;
+      if (artist && (ch.includes(artist) || title.includes(artist))) s += 15;
+      if (/ topic$/.test(ch)) s += 12;
+      if (/official (audio|video|music video)|audio officiel|clip officiel/.test(String(e.title).toLowerCase())) s += 8;
+      if (BAD.test(title) && !BAD.test(fold(t.title))) s -= 30;
+      return { id: e.id, title: e.title, artist: e.channel || e.uploader || '', dur: Math.round(e.duration), score: s };
+    }).sort((a, b) => b.score - a.score);
+    return { ok: true, best: list[0] && list[0].score >= 40 ? list[0] : null, options: list.slice(0, 5) };
   } catch (e) { return { ok: false, error: e.message }; }
 });
 ipcMain.handle('music:url', async (_, id) => {
@@ -474,9 +554,18 @@ function createWindow(visible){
 
 app.on('second-instance', showMain);
 app.whenReady().then(() => {
+  // an install over an older version can drop the Run entry, so register it again on every start
+  if (app.isPackaged && settings.autostart) applyAutostart();
   // a file:// page sends no referrer, and YouTube's embed then fails with "player configuration error"
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/*', 'https://www.youtube.com/*'] }, (d, cb) => {
     d.requestHeaders.Referer = 'https://www.youtube-nocookie.com/'; cb({ requestHeaders: d.requestHeaders });
+  });
+  // the music bars read the audio through Web Audio, which needs the stream to allow our page (it doesn't say so itself)
+  session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://*.googlevideo.com/*'] }, (d, cb) => {
+    const h = d.responseHeaders || {};
+    for (const k of Object.keys(h)) if (/^access-control-allow-origin$/i.test(k)) delete h[k];
+    h['Access-Control-Allow-Origin'] = ['*'];
+    cb({ responseHeaders: h });
   });
   createTray();
   createWindow(!process.argv.includes('--hidden'));
@@ -486,6 +575,6 @@ app.whenReady().then(() => {
   setTimeout(offerUpdate, 15000);
   setInterval(offerUpdate, 3 * 3600 * 1000);
 });
-app.on('before-quit', () => { quitting = true; if (timer) flush(); });
+app.on('before-quit', () => { quitting = true; stopPcStats(); stopChess(); if (timer) flush(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => { if (timer) flush(); if (quitting || !settings.closeToTray) app.quit(); });
